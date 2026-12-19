@@ -35,6 +35,39 @@ const missions = [
   "東部工業区",
   "最終防衛線",
 ];
+// Offline-first save: progress is always kept in localStorage, and mirrored
+// to the server when a database is configured. This lets the game run (and
+// save) on static/free hosting with no DATABASE_URL at all.
+const LOCAL_SAVE_KEY = "neo-save-v1";
+function isProgress(d: unknown): d is Progress {
+  if (!d || typeof d !== "object") return false;
+  const p = d as Record<string, unknown>;
+  return (
+    [p.x, p.z, p.yaw, p.stage].every(Number.isFinite) &&
+    Number.isInteger(p.stage) &&
+    (p.stage as number) >= 0 &&
+    (p.stage as number) <= 5 &&
+    typeof p.car === "boolean"
+  );
+}
+function loadLocalSave(): Progress | null {
+  try {
+    const raw = localStorage.getItem(LOCAL_SAVE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isProgress(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+function storeLocalSave(p: Progress): boolean {
+  try {
+    localStorage.setItem(LOCAL_SAVE_KEY, JSON.stringify(p));
+    return true;
+  } catch {
+    return false;
+  }
+}
 function Panel({
   title,
   children,
@@ -80,12 +113,20 @@ export default function Home() {
     if (sound) return cityAudio();
   }, [sound]);
   useEffect(() => {
+    const local = loadLocalSave();
+    if (local) store(local);
     fetch("/api/save")
-      .then((r) => r.json())
-      .then((d) => {
-        if (d) store(d);
+      .then(async (r) => {
+        if (!r.ok) return; // local-only mode (no database configured)
+        const d: unknown = await r.json();
+        if (isProgress(d)) {
+          store(d);
+          storeLocalSave(d);
+        }
       })
-      .catch(() => error(true));
+      .catch(() => {
+        if (!local) error(true);
+      });
     const sync = () => expand(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", sync);
     return () => document.removeEventListener("fullscreenchange", sync);
@@ -93,6 +134,7 @@ export default function Home() {
   async function persist() {
     const p = { ...progress.current };
     store(p);
+    const localOk = storeLocalSave(p);
     busy(true);
     try {
       const r = await fetch("/api/save", {
@@ -100,9 +142,10 @@ export default function Home() {
         body: JSON.stringify(p),
         keepalive: true,
       });
-      error(!r.ok);
+      // 503 means local-only mode; that is a successful save, not an error.
+      error(!localOk && !r.ok);
     } catch {
-      error(true);
+      error(!localOk);
     } finally {
       busy(false);
     }

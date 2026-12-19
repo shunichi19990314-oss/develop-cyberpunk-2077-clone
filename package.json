@@ -1,5 +1,5 @@
 {
-  "name": "nextjs-postgresql-template",
+  "name": "develop-cyberpunk-2077-clone",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -33,5 +33,6 @@
     "postcss": "8.5.23",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3"
-  }
+  },
+  "description": "Browser-playable cyberpunk city game (Next.js + Three.js) with offline-first saves; database optional."
 }

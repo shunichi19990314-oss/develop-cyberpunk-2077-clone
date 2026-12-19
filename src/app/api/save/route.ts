@@ -16,11 +16,21 @@ async function identity() {
   return fresh;
 }
 export async function GET() {
+  if (!db)
+    return Response.json(
+      { error: "database not configured; saves are local-only" },
+      { status: 503 },
+    );
   const id = await identity();
   const [data] = await db.select().from(saves).where(eq(saves.id, id));
   return Response.json(data ?? null);
 }
 export async function POST(req: Request) {
+  if (!db)
+    return Response.json(
+      { error: "database not configured; saves are local-only" },
+      { status: 503 },
+    );
   const { x, z, yaw, stage, car } = await req.json();
   if (
     ![x, z, yaw, stage].every(Number.isFinite) ||
